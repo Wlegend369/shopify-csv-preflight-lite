@@ -134,10 +134,12 @@ Covers 15 edge cases including multiline HTML cells, valid image-only rows, UTF-
 
 ## Need automated fixes or large-catalog cleanup?
 
-`shopify-csv-preflight-lite` is intentionally read-only diagnostics under MIT. If you need deterministic auto-repair scripts for recurring supplier feeds or hands-off cleanup for large catalogs:
+`shopify-csv-preflight-lite` is intentionally read-only diagnostics under MIT. If you need a printable failure reference, offline auto-repair scripts, or hands-off cleanup for large catalogs:
 
-- **Full 6-Gate Auto-Fix Toolkit ($79):** [https://payhip.com/b/8REx7](https://payhip.com/b/8REx7) — local scripts that automatically re-encode, repair handle grouping, normalize pricing/SKUs, validate image HTTP status, and output import-ready Shopify/Matrixify CSVs.
-- **Managed Async Catalog Cleanup:** [https://catalogcleanse.com](https://catalogcleanse.com) — asynchronous cleanup for 5,000+ SKU migrations and messy multi-supplier catalogs.
+- **Free Field Guide ($0 PDF):** [https://payhip.com/b/YfuxD](https://payhip.com/b/YfuxD) — 10-page engineering field guide covering 20 silent Shopify & Matrixify CSV failures plus a printable staging checklist.
+- **Single-Store Offline CLI ($29 one-time):** [https://payhip.com/b/BSDLq](https://payhip.com/b/BSDLq) — zero-dependency Python 3.9+ 4-gate preflight & cleaner for 1 store (up to 500 SKUs/run) with dirty sample catalogs.
+- **Multi-Store Complete Kit ($79 one-time):** [https://payhip.com/b/8REx7](https://payhip.com/b/8REx7) — unlimited SKUs, Excel `.xlsx` merged-cell/2D matrix unpivoting, `--baseline` >30% price-drop guard, and client-ready HTML audit reports.
+- **Managed Async Catalog Cleanup:** [https://catalogcleanse.com](https://catalogcleanse.com) — fixed-price asynchronous rescue for messy multi-supplier migrations.
 
 ---
 
