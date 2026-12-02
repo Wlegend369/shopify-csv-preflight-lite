@@ -1,0 +1,2060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>shopify-csv-preflight-lite — Browser-Local Shopify &amp; Matrixify CSV Preflight</title>
+  <meta name="description" content="Zero-upload MIT preflight validator for Shopify Product and Matrixify CSV exports. Catch UTF-8 BOM, mojibake, split Handle blocks, duplicate SKUs, inverted compare-at prices, and broken image URLs locally in your browser.">
+  <meta property="og:title" content="shopify-csv-preflight-lite — Zero-Upload Shopify CSV Preflight">
+  <meta property="og:description" content="Check Shopify Product &amp; Matrixify CSV files across 4 preflight gates locally in your browser. Files never leave your machine.">
+  <meta property="og:type" content="website">
+  <style>
+    :root {
+      --bg: #F7F7F4;
+      --surface: #FFFFFF;
+      --surface-subtle: #F2F2ED;
+      --border: #E2E2DA;
+      --border-strong: #C9C9BE;
+      --ink: #161614;
+      --ink-secondary: #52524B;
+      --ink-muted: #78786F;
+      --pass-fg: #14532D;
+      --pass-bg: #ECFDF3;
+      --pass-bd: #BBF7D0;
+      --warn-fg: #854D0E;
+      --warn-bg: #FEFCE8;
+      --warn-bd: #FEF08A;
+      --fail-fg: #991B1B;
+      --fail-bg: #FEF2F2;
+      --fail-bd: #FECACA;
+      --idle-fg: #52524B;
+      --idle-bg: #F2F2ED;
+      --idle-bd: #DFDFD6;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--ink);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: var(--border-strong);
+    }
+
+    a:hover {
+      text-decoration-color: var(--ink);
+    }
+
+    code, pre, .mono {
+      font-family: var(--font-mono);
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-name {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1;
+      padding: 4px 7px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+
+    .pill-local {
+      background: var(--pass-bg);
+      border-color: var(--pass-bd);
+      color: var(--pass-fg);
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 13px;
+    }
+
+    .nav-links a {
+      text-decoration: none;
+      color: var(--ink-secondary);
+    }
+
+    .nav-links a:hover {
+      color: var(--ink);
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 56px;
+    }
+
+    .intro {
+      margin-bottom: 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .intro h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    .intro p {
+      margin: 0;
+      max-width: 720px;
+      color: var(--ink-secondary);
+      font-size: 14px;
+    }
+
+    /* Dropzone */
+    .drop-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
+    }
+
+    .dropzone {
+      border: 1px dashed var(--border-strong);
+      border-radius: 4px;
+      background: var(--bg);
+      padding: 24px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      cursor: pointer;
+      transition: border-color 0.12s ease, background-color 0.12s ease;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--ink);
+      background: var(--surface-subtle);
+    }
+
+    .dropzone-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .dropzone-title {
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    .dropzone-sub {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      line-height: 1.2;
+      transition: background-color 0.1s ease, border-color 0.1s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-subtle);
+      border-color: var(--ink);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #2C2C28;
+      border-color: #2C2C28;
+    }
+
+    .btn-sm {
+      font-size: 12px;
+      padding: 5px 10px;
+    }
+
+    .meta-strip {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meta-strip.visible {
+      display: flex;
+    }
+
+    .meta-items {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      color: var(--ink-secondary);
+    }
+
+    .meta-items strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    /* 4-Gate Grid */
+    .gate-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 900px) {
+      .gate-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 540px) {
+      .gate-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .gate-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px 15px;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.12s ease, background-color 0.12s ease;
+      font-family: inherit;
+      width: 100%;
+    }
+
+    .gate-card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .gate-card.active {
+      border-color: var(--ink);
+      box-shadow: inset 0 0 0 1px var(--ink);
+    }
+
+    .gate-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .gate-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 3px;
+      border: 1px solid var(--idle-bd);
+      background: var(--idle-bg);
+      color: var(--idle-fg);
+      letter-spacing: 0.03em;
+    }
+
+    .badge-PASS { background: var(--pass-bg); border-color: var(--pass-bd); color: var(--pass-fg); }
+    .badge-WARN { background: var(--warn-bg); border-color: var(--warn-bd); color: var(--warn-fg); }
+    .badge-FAIL { background: var(--fail-bg); border-color: var(--fail-bd); color: var(--fail-fg); }
+    .badge-ERROR { background: var(--fail-bg); border-color: var(--fail-bd); color: var(--fail-fg); }
+
+    .gate-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+
+    .gate-desc {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-bottom: 10px;
+      min-height: 34px;
+    }
+
+    .gate-counts {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      gap: 12px;
+    }
+
+    /* Diagnostics Panel */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 18px;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--surface);
+    }
+
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink-secondary);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 4px 9px;
+      border-radius: 3px;
+      cursor: pointer;
+    }
+
+    .chip.active {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #FFFFFF;
+    }
+
+    .search-input {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      padding: 5px 9px;
+      border-radius: 3px;
+      width: 210px;
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--ink);
+      background: var(--surface);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 9px 12px;
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: #FAFAF7;
+    }
+
+    .col-line {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .col-rule {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .col-target {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      max-width: 210px;
+      word-break: break-word;
+    }
+
+    .val-tag {
+      display: inline-block;
+      margin-top: 3px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 1px 5px;
+      color: var(--ink);
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    .msg-main {
+      color: var(--ink);
+      margin-bottom: 2px;
+    }
+
+    .msg-hint {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .empty-state {
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--ink-muted);
+      font-size: 13px;
+    }
+
+    .empty-state strong {
+      display: block;
+      color: var(--ink);
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+
+    /* CLI Box */
+    .cli-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px 18px;
+      margin-bottom: 18px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      margin: 0;
+    }
+
+    pre.code-block {
+      margin: 0;
+      padding: 12px 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 12.5px;
+      line-height: 1.6;
+      overflow-x: auto;
+      color: var(--ink);
+    }
+
+    /* Single Restrained Footer Utility Card */
+    .utility-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--ink);
+      border-radius: 4px;
+      padding: 15px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .utility-copy {
+      max-width: 660px;
+    }
+
+    .utility-copy h2 {
+      margin: 0 0 4px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .utility-copy p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    .utility-links {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .util-link {
+      display: inline-block;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--ink);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .util-link:hover {
+      border-color: var(--ink);
+      background: var(--surface-subtle);
+    }
+
+    footer.foot {
+      margin-top: 22px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <a class="brand-name" href="./">shopify-csv-preflight-lite</a>
+        <span class="pill">MIT · v1.0.0</span>
+        <span class="pill pill-local"><span class="dot"></span>100% Browser-Local · Zero Upload</span>
+      </div>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#cli">Python CLI</a>
+        <a href="https://github.com/Wlegend369/shopify-csv-preflight-lite" target="_blank" rel="noopener">GitHub Repo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="intro">
+      <div>
+        <h1>Shopify &amp; Matrixify CSV Preflight Check</h1>
+        <p>Inspect product export CSVs for encoding corruption, split Handle groups, SKU/pricing defects, and unfetchable image URLs before running a live import. All parsing happens locally in memory — your catalog never leaves this tab.</p>
+      </div>
+    </section>
+
+    <section class="drop-panel" aria-label="CSV Input">
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop or select a Shopify CSV file">
+        <div class="dropzone-copy">
+          <div class="dropzone-title">Drop a Shopify or Matrixify .csv file here, or click to browse</div>
+          <div class="dropzone-sub">Supports standard Shopify Product CSV &amp; Matrixify headers. Large files parse locally via FileReader / ArrayBuffer.</div>
+        </div>
+        <div class="actions">
+          <button type="button" id="btnSample" class="btn btn-primary">Load 15-SKU Sample Catalog</button>
+          <button type="button" id="btnSelect" class="btn">Choose CSV File</button>
+          <button type="button" id="btnClear" class="btn" disabled>Clear</button>
+        </div>
+        <input id="fileInput" class="sr-only" type="file" accept=".csv,text/csv,text/plain">
+      </div>
+
+      <div id="metaStrip" class="meta-strip">
+        <div class="meta-items">
+          <span>File: <strong id="metaFile" class="mono">—</strong></span>
+          <span>Size: <strong id="metaSize" class="mono">—</strong></span>
+          <span>Encoding: <strong id="metaEnc" class="mono">—</strong></span>
+          <span>Rows: <strong id="metaRows" class="mono">0</strong></span>
+          <span>Handles: <strong id="metaHandles" class="mono">0</strong></span>
+          <span>Unique SKUs: <strong id="metaSkus" class="mono">0</strong></span>
+          <span>Time: <strong id="metaTime" class="mono">0 ms</strong></span>
+        </div>
+        <div>
+          <span id="metaVerdict" class="badge">IDLE</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="gate-grid" aria-label="4 Preflight Gates">
+      <button type="button" class="gate-card" data-gate="encoding">
+        <div class="gate-top">
+          <span class="gate-num">Gate 01</span>
+          <span class="badge" id="badge-encoding">IDLE</span>
+        </div>
+        <div class="gate-title">Encoding &amp; Control Chars</div>
+        <div class="gate-desc">UTF-8 BOM, invalid CP1252 bytes, mojibake, zero-width chars, blank/ragged rows.</div>
+        <div class="gate-counts">
+          <span>Errors: <strong id="err-encoding">0</strong></span>
+          <span>Warnings: <strong id="warn-encoding">0</strong></span>
+        </div>
+      </button>
+
+      <button type="button" class="gate-card" data-gate="structure">
+        <div class="gate-top">
+          <span class="gate-num">Gate 02</span>
+          <span class="badge" id="badge-structure">IDLE</span>
+        </div>
+        <div class="gate-title">Structure &amp; Handle Blocks</div>
+        <div class="gate-desc">Required Shopify columns, non-contiguous Handle rows, missing Handle/Title.</div>
+        <div class="gate-counts">
+          <span>Errors: <strong id="err-structure">0</strong></span>
+          <span>Warnings: <strong id="warn-structure">0</strong></span>
+        </div>
+      </button>
+
+      <button type="button" class="gate-card" data-gate="sku_pricing">
+        <div class="gate-top">
+          <span class="gate-num">Gate 03</span>
+          <span class="badge" id="badge-sku_pricing">IDLE</span>
+        </div>
+        <div class="gate-title">SKU &amp; Pricing Integrity</div>
+        <div class="gate-desc">Duplicate SKUs, currency-formatted/non-numeric prices, inverted Compare-at prices.</div>
+        <div class="gate-counts">
+          <span>Errors: <strong id="err-sku_pricing">0</strong></span>
+          <span>Warnings: <strong id="warn-sku_pricing">0</strong></span>
+        </div>
+      </button>
+
+      <button type="button" class="gate-card" data-gate="media_seo">
+        <div class="gate-top">
+          <span class="gate-num">Gate 04</span>
+          <span class="badge" id="badge-media_seo">IDLE</span>
+        </div>
+        <div class="gate-title">Media URLs &amp; SEO Limits</div>
+        <div class="gate-desc">Relative/Drive/Dropbox image URLs, HTTP warnings, SEO Title (&gt;70) &amp; Meta (&gt;160).</div>
+        <div class="gate-counts">
+          <span>Errors: <strong id="err-media_seo">0</strong></span>
+          <span>Warnings: <strong id="warn-media_seo">0</strong></span>
+        </div>
+      </button>
+    </section>
+
+    <section class="panel" aria-label="Diagnostics Table">
+      <div class="panel-header">
+        <div class="filter-bar">
+          <button type="button" class="chip active" data-sev="ALL">All (<span id="cntAll">0</span>)</button>
+          <button type="button" class="chip" data-sev="ERROR">Errors (<span id="cntErr">0</span>)</button>
+          <button type="button" class="chip" data-sev="WARN">Warnings (<span id="cntWarn">0</span>)</button>
+          <button type="button" id="btnResetGate" class="chip" style="display:none;">Gate filter: <span id="activeGateName"></span> ×</button>
+          <input id="searchBox" class="search-input" type="search" placeholder="Filter by rule, SKU, handle..." aria-label="Filter issues">
+        </div>
+        <div class="actions">
+          <button type="button" id="btnDlJson" class="btn btn-sm" disabled>Download JSON</button>
+          <button type="button" id="btnDlCsv" class="btn btn-sm" disabled>Download Issues CSV</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Line</th>
+              <th>Severity</th>
+              <th>Gate</th>
+              <th>Rule</th>
+              <th>Column / Target</th>
+              <th>Diagnostic &amp; Fix Hint</th>
+            </tr>
+          </thead>
+          <tbody id="issuesBody">
+            <tr>
+              <td colspan="6">
+                <div class="empty-state">
+                  <strong>No CSV loaded yet</strong>
+                  Drop a Shopify export above or click "Load 15-SKU Sample Catalog" to inspect all 4 preflight gates immediately.
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="cli" class="cli-section" aria-label="Python CLI Usage">
+      <div class="section-head">
+        <h2 class="section-title">Zero-Dependency Python CLI (CI / Local Automation)</h2>
+        <button type="button" id="btnCopyCli" class="btn btn-sm">Copy Command</button>
+      </div>
+      <pre class="code-block" id="cliSnippet">git clone https://github.com/Wlegend369/shopify-csv-preflight-lite.git
+cd shopify-csv-preflight-lite
+python -X utf8 -B preflight.py products.csv
+python -X utf8 -B preflight.py products.csv --json &gt; preflight-report.json</pre>
+    </section>
+
+    <aside class="utility-card" aria-label="Auto-fix toolkit and managed cleanup">
+      <div class="utility-copy">
+        <h2>Need automated repairs or large-catalog cleanup?</h2>
+        <p>This MIT preflight checker is read-only. If you want deterministic 6-gate auto-repair scripts for recurring supplier feeds, or asynchronous cleanup for 5,000+ SKU catalogs before a Shopify / Matrixify import:</p>
+      </div>
+      <div class="utility-links">
+        <a class="util-link" href="https://payhip.com/b/8REx7" target="_blank" rel="noopener">6-Gate Auto-Fix Toolkit ($79) →</a>
+        <a class="util-link" href="https://catalogcleanse.com" target="_blank" rel="noopener">CatalogCleanse Managed Cleanup →</a>
+      </div>
+    </aside>
+
+    <footer class="foot">
+      <span>MIT License · Zero external requests · Works offline once loaded.</span>
+      <span><a href="https://github.com/Wlegend369/shopify-csv-preflight-lite" target="_blank" rel="noopener">github.com/Wlegend369/shopify-csv-preflight-lite</a></span>
+    </footer>
+  </main>
+
+  <script>
+  (function () {
+    "use strict";
+
+    const GATE_ORDER = ["encoding", "structure", "sku_pricing", "media_seo"];
+    const GATE_SHORT = {
+      encoding: "Gate 01",
+      structure: "Gate 02",
+      sku_pricing: "Gate 03",
+      media_seo: "Gate 04"
+    };
+    const REQUIRED_COLUMNS = ["Handle", "Title", "Variant SKU", "Variant Price"];
+    const COLUMN_ALIASES = {
+      "Handle": ["Handle"],
+      "Title": ["Title"],
+      "Variant SKU": ["Variant SKU", "SKU"],
+      "Variant Price": ["Variant Price", "Price"],
+      "Variant Compare At Price": ["Variant Compare At Price", "Compare At Price"],
+      "Image Src": ["Image Src", "Image URL"],
+      "Variant Image": ["Variant Image"],
+      "SEO Title": ["SEO Title", "Metafield: title_tag [string]"],
+      "SEO Description": ["SEO Description", "Metafield: description_tag [string]"],
+      "Command": ["Command"],
+      "Option1 Value": ["Option1 Value"],
+      "Option2 Value": ["Option2 Value"],
+      "Option3 Value": ["Option3 Value"]
+    };
+
+    const ZERO_WIDTH_CHARS = {
+      "\u200b": "U+200B ZERO WIDTH SPACE",
+      "\u200c": "U+200C ZERO WIDTH NON-JOINER",
+      "\u200d": "U+200D ZERO WIDTH JOINER",
+      "\u2060": "U+2060 WORD JOINER",
+      "\ufeff": "U+FEFF BOM/ZWNBSP",
+      "\u202a": "U+202A LRE",
+      "\u202b": "U+202B RLE",
+      "\u202c": "U+202C PDF",
+      "\u202d": "U+202D LRO",
+      "\u202e": "U+202E RLO"
+    };
+
+    const MOJIBAKE_RE = /(?:Ã[\x80-\xbf]|â€[™œ\x9d“”–—•…]|Â[®™£¥°±·¼½¾\xa0])/;
+    const HANDLE_VALID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+    const PLAIN_NUMBER_RE = /^-?\d+(?:\.\d+)?$/;
+    const SEO_TITLE_MAX = 70;
+    const SEO_DESC_MAX = 160;
+
+    const NON_DIRECT_HOST_PATTERNS = [
+      { re: /(?:^|\.)drive\.google\.com$/i, prefix: "/file/d/", msg: "Google Drive preview link (not a direct image file)" },
+      { re: /(?:^|\.)docs\.google\.com$/i, prefix: "/", msg: "Google Docs URL (not a direct image file)" },
+      { re: /(?:^|\.)dropbox\.com$/i, prefix: "/s/", msg: "Dropbox share page (use dl.dropboxusercontent.com or raw=1)" },
+      { re: /(?:^|\.)dropbox\.com$/i, prefix: "/scl/", msg: "Dropbox share page (use raw=1 direct link)" }
+    ];
+
+    const SAMPLE_15SKU_LINES = [
+      "Handle,Title,Body (HTML),Vendor,Option1 Name,Option1 Value,Variant SKU,Variant Price,Variant Compare At Price,Image Src,SEO Title,SEO Description",
+      "ceramic-pour-over-dripper,Ceramic Pour-Over Dripper,<p>Hand-glazed stoneware V02 dripper.</p>,Kanso Goods,Finish,Matte Black,KG-DRIP-BLK,34.00,42.00,https://cdn.kansogoods.com/dripper-blk.jpg,Ceramic Pour-Over Dripper | Kanso Goods,Hand-glazed stoneware V02 coffee dripper for clean daily extraction.",
+      "ceramic-pour-over-dripper,,,Kanso Goods,Finish,Raw Clay,KG-DRIP-CLY,34.00,42.00,https://cdn.kansogoods.com/dripper-cly.jpg,,",
+      "ceramic-pour-over-dripper,,,,,,,,,https://cdn.kansogoods.com/dripper-lifestyle.jpg,,",
+      'stovetop-gooseneck-kettle,Stovetop Gooseneck Kettle (CafÃ© Edition),<p>Precision flow spout with walnut handle.</p>,Kanso Goods,Capacity,900ml,KG-KET-900,$68.00,82.00,/images/kettle-900.jpg,Stovetop Gooseneck Kettle 900ml Precision Pour-Over Coffee Maker Stainless Steel,"Precision 900ml stovetop gooseneck kettle crafted from heavy-gauge 304 stainless steel with ergonomic walnut grip, balanced counterweighted handle, and thermometer lid."',
+      "stovetop-gooseneck-kettle,,,Kanso Goods,Capacity,600ml,KG-KET-600,58.00,49.00,https://drive.google.com/file/d/1xK9pLmNqR2vW/view?usp=sharing,,",
+      "borosilicate-range-server,Borosilicate Glass Range Server,<p>Heat-resistant 600ml carafe.</p>,Kanso Goods,Size,600ml,KG-SRV-600,28.00,,https://cdn.kansogoods.com/server-600.jpg,Borosilicate Coffee Server 600ml,Heat-resistant borosilicate glass coffee server with silicone lid.",
+      "borosilicate-range-server,,,Kanso Goods,Size,360ml,KG-SRV-360,24.00,24.00,http://cdn.kansogoods.com/server-360.jpg,,",
+      "",
+      "Walnut Tamper Base,Walnut Espresso Tamper,<p>58.5mm calibrated flat base.</p>,Kanso Goods,Diameter,58.5mm,KG-TMP-585,54.00,64.00,https://cdn.kansogoods.com/tamper-585.jpg,Walnut Espresso Tamper 58.5mm,Calibrated stainless 58.5mm espresso tamper with turned walnut handle.",
+      "precision-brew-scale,Precision Brew Scale,<p>0.1g resolution with auto-tare timer.</p>,Kanso Goods,Color,Obsidian,KG-SCL-BLK\u200b,79.00,95.00,https://cdn.kansogoods.com/scale-blk.jpg,Precision Coffee Brew Scale,Water-resistant 0.1g digital pour-over scale with integrated brew timer.",
+      "precision-brew-scale,,,Kanso Goods,Color,Warm Grey,KG-SCL-GRY,79.00,95.00,https://cdn.kansogoods.com/scale-gry.jpg,,",
+      "bleached-v02-filters,Unbleached V02 Paper Filters (100ct),<p>Oxygen-cleaned virgin pulp.</p>,Kanso Goods,Pack,100 Pack,KG-FLT-100,9.50,,https://cdn.kansogoods.com/filters-100.jpg,V02 Coffee Paper Filters 100ct,100 oxygen-cleaned conical V02 filter papers with zero papery taste.",
+      "bleached-v02-filters,,,Kanso Goods,Pack,300 Pack,KG-FLT-300,24.00,28.50,https://cdn.kansogoods.com/filters-300.jpg,,",
+      "ceramic-pour-over-dripper,,,Kanso Goods,Finish,Limited Slate,KG-DRIP-BLK,38.00,46.00,https://cdn.kansogoods.com/dripper slate.jpg,,",
+      "microfiber-barista-towel,,<p>Waffle-weave steam wand cloth.</p>,Kanso Goods,Set,2-Pack,KG-TWL-02,16.00,,https://cdn.kansogoods.com/towel-2pk.jpg,Barista Microfiber Towel 2-Pack,Lint-free waffle-weave microfiber cloths built for steam wands and portafilters.",
+      "dosing-cup-stainless,58mm Stainless Dosing Cup,<p>Static-reducing brushed steel.</p>,Kanso Goods,Finish,Steel,KG-DOS-58,22.00,26.00,https://cdn.kansogoods.com/dosing-58.jpg,58mm Espresso Dosing Cup,Brushed stainless steel 58mm dosing cup for zero-mess grinder transfers.",
+      "double-wall-espresso-cup,Double-Wall Espresso Glass (Set of 2),<p>90ml thermal glass tumblers.</p>,Kanso Goods,Volume,90ml,KG-ESP-90,26.00,32.00,https://cdn.kansogoods.com/espresso-90.jpg,Double-Wall Espresso Glass 90ml,Set of two 90ml insulated borosilicate espresso glasses."
+    ];
+
+    function truncate(val, limit) {
+      const lim = limit || 64;
+      const cleaned = String(val).replace(/\r/g, "\\r").replace(/\n/g, "\\n");
+      return cleaned.length <= lim ? cleaned : cleaned.slice(0, lim - 3) + "...";
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function findControlChars(text) {
+      const found = [];
+      const seen = new Set();
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const code = text.charCodeAt(i);
+        if (Object.prototype.hasOwnProperty.call(ZERO_WIDTH_CHARS, ch)) {
+          const label = ZERO_WIDTH_CHARS[ch];
+          if (!seen.has(label)) { seen.add(label); found.push(label); }
+        } else if ((code < 32 && ch !== "\t" && ch !== "\r" && ch !== "\n") || code === 127) {
+          const label = "0x" + code.toString(16).toUpperCase().padStart(2, "0");
+          if (!seen.has(label)) { seen.add(label); found.push(label); }
+        }
+      }
+      return found;
+    }
+
+    function resolveColumns(headers) {
+      const exactMap = Object.create(null);
+      const normMap = Object.create(null);
+      headers.forEach((rawH, idx) => {
+        if (!(rawH in exactMap)) exactMap[rawH] = idx;
+        const norm = rawH.trim().toLowerCase();
+        if (norm && !(norm in normMap)) normMap[norm] = { idx, actual: rawH };
+      });
+
+      const resolved = Object.create(null);
+      const fuzzyHits = Object.create(null);
+
+      Object.keys(COLUMN_ALIASES).forEach((canonical) => {
+        const aliases = COLUMN_ALIASES[canonical];
+        let foundIdx = null;
+        for (const alias of aliases) {
+          if (alias in exactMap) { foundIdx = exactMap[alias]; break; }
+        }
+        if (foundIdx === null) {
+          for (const alias of aliases) {
+            const normAlias = alias.trim().toLowerCase();
+            if (normAlias in normMap) {
+              foundIdx = normMap[normAlias].idx;
+              fuzzyHits[canonical] = normMap[normAlias].actual;
+              break;
+            }
+          }
+        }
+        resolved[canonical] = foundIdx;
+      });
+
+      return { resolved, fuzzyHits };
+    }
+
+    function parseCsvWithLines(text) {
+      // RFC-4180 parser returning [{ startLine, cells }] + parseError
+      const records = [];
+      let row = [];
+      let field = "";
+      let inQuotes = false;
+      let line = 1;
+      let rowStartLine = 1;
+      let fieldStart = true;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (inQuotes) {
+          if (ch === '"') {
+            if (text[i + 1] === '"') {
+              field += '"';
+              i++;
+            } else {
+              inQuotes = false;
+            }
+          } else {
+            if (ch === "\r") {
+              if (text[i + 1] === "\n") i++;
+              line++;
+              field += "\n";
+            } else if (ch === "\n") {
+              line++;
+              field += "\n";
+            } else {
+              field += ch;
+            }
+          }
+        } else {
+          if (ch === '"' && fieldStart) {
+            inQuotes = true;
+            fieldStart = false;
+          } else if (ch === ",") {
+            row.push(field);
+            field = "";
+            fieldStart = true;
+          } else if (ch === "\r" || ch === "\n") {
+            if (ch === "\r" && text[i + 1] === "\n") i++;
+            row.push(field);
+            records.push({ startLine: rowStartLine, cells: row });
+            row = [];
+            field = "";
+            line++;
+            rowStartLine = line;
+            fieldStart = true;
+          } else {
+            field += ch;
+            fieldStart = false;
+          }
+        }
+      }
+
+      if (inQuotes) {
+        return { records, parseError: { line: rowStartLine, message: "Unclosed double quote in CSV record" } };
+      }
+
+      if (row.length > 0 || field.length > 0) {
+        row.push(field);
+        records.push({ startLine: rowStartLine, cells: row });
+      }
+      return { records, parseError: null };
+    }
+
+    function validateImageUrl(rawUrl) {
+      const url = rawUrl.trim();
+      if (!url) return null;
+
+      if (rawUrl.includes("\u00a0") || /\s/.test(url)) {
+        return {
+          severity: "ERROR",
+          rule: "IMAGE_URL_WHITESPACE",
+          detail: "URL contains unencoded whitespace (Shopify rejects or truncates URLs with raw spaces)"
+        };
+      }
+
+      const lower = url.toLowerCase();
+      if (/^(file:\/\/|[a-z]:\\|\\\\|\/|\.\/|\.\.\/)/.test(lower)) {
+        return {
+          severity: "ERROR",
+          rule: "IMAGE_URL_NOT_ABSOLUTE",
+          detail: "Local or relative path instead of a public HTTPS URL (Shopify silently skips non-public paths)"
+        };
+      }
+
+      let parsed;
+      try {
+        parsed = new URL(url);
+      } catch (_) {
+        const schemeMatch = url.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
+        return {
+          severity: "ERROR",
+          rule: "IMAGE_URL_BAD_SCHEME",
+          detail: "Unsupported or missing URL scheme '" + (schemeMatch ? schemeMatch[1] : "missing") + "' (must be https://)"
+        };
+      }
+
+      const scheme = parsed.protocol.replace(":", "").toLowerCase();
+      if (scheme !== "http" && scheme !== "https") {
+        return {
+          severity: "ERROR",
+          rule: "IMAGE_URL_BAD_SCHEME",
+          detail: "Unsupported URL scheme '" + scheme + "' (must be https://)"
+        };
+      }
+
+      const host = parsed.hostname || "";
+      if (!host || !host.includes(".") || host.startsWith(".") || host.endsWith(".")) {
+        return {
+          severity: "ERROR",
+          rule: "IMAGE_URL_BAD_HOST",
+          detail: "Malformed or non-public hostname '" + (host || "(empty)") + "'"
+        };
+      }
+
+      for (const pat of NON_DIRECT_HOST_PATTERNS) {
+        if (pat.re.test(host) && parsed.pathname.startsWith(pat.prefix)) {
+          if (host.toLowerCase().includes("dropbox.com") && (parsed.search.includes("raw=1") || parsed.search.includes("dl=1"))) {
+            continue;
+          }
+          return { severity: "ERROR", rule: "IMAGE_URL_NON_DIRECT", detail: pat.msg };
+        }
+      }
+
+      if (scheme === "http") {
+        return {
+          severity: "WARN",
+          rule: "IMAGE_URL_INSECURE_HTTP",
+          detail: "Uses http:// instead of https:// (may fail fetch or trigger mixed-content warnings)"
+        };
+      }
+
+      return null;
+    }
+
+    function splitRawLines(bytes) {
+      const lines = [];
+      let start = 0;
+      for (let i = 0; i < bytes.length; i++) {
+        if (bytes[i] === 0x0A) {
+          const end = (i > start && bytes[i - 1] === 0x0D) ? i - 1 : i;
+          lines.push(bytes.subarray(start, end));
+          start = i + 1;
+        }
+      }
+      if (start < bytes.length) {
+        lines.push(bytes.subarray(start));
+      }
+      return lines;
+    }
+
+    function analyzeBytes(bytes, filename) {
+      const t0 = performance.now();
+      const issues = [];
+      const hasBom = bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+      const hasUtf16Le = bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE;
+      const hasUtf16Be = bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF;
+
+      let encodingLabel = "UTF-8";
+      let bodyBytes = bytes;
+      let text = "";
+      const badUtf8Lines = new Set();
+
+      if (hasUtf16Le || hasUtf16Be) {
+        encodingLabel = "UTF-16 (unsupported)";
+        issues.push({
+          gate: "encoding",
+          severity: "ERROR",
+          rule: "UTF16_ENCODING",
+          line: 1,
+          column: "(file)",
+          value: hasUtf16Le ? "FF FE" : "FE FF",
+          message: "File appears to be UTF-16 encoded (BOM detected); Shopify expects plain UTF-8",
+          hint: "Re-export or convert file to UTF-8 without BOM before uploading."
+        });
+        try {
+          text = new TextDecoder(hasUtf16Le ? "utf-16le" : "utf-16be").decode(bytes);
+        } catch (_) {
+          text = new TextDecoder("utf-8").decode(bytes);
+        }
+      } else {
+        if (hasBom) {
+          encodingLabel = "UTF-8 with BOM";
+          issues.push({
+            gate: "encoding",
+            severity: "ERROR",
+            rule: "UTF8_BOM",
+            line: 1,
+            column: "(file)",
+            value: "EF BB BF",
+            message: "UTF-8 BOM (EF BB BF) detected at byte 0; Excel CSV UTF-8 BOM breaks header matching in strict parsers",
+            hint: "Strip BOM and save as plain UTF-8 (no BOM)."
+          });
+          bodyBytes = bytes.subarray(3);
+        }
+
+        const strictDecoder = new TextDecoder("utf-8", { fatal: true });
+        const rawLines = splitRawLines(bodyBytes);
+        rawLines.forEach((lineSlice, idx) => {
+          try {
+            strictDecoder.decode(lineSlice);
+          } catch (_) {
+            const lineNum = idx + 1;
+            badUtf8Lines.add(lineNum);
+            issues.push({
+              gate: "encoding",
+              severity: "ERROR",
+              rule: "INVALID_UTF8_BYTES",
+              line: lineNum,
+              column: "(raw line)",
+              value: "non-UTF-8 byte sequence",
+              message: "Invalid UTF-8 byte sequence on this line (likely Windows-1252 / CP1252 smart quote or symbol)",
+              hint: "Convert source file from Windows-1252/ISO-8859-1 to clean UTF-8."
+            });
+          }
+        });
+        if (badUtf8Lines.size > 0) encodingLabel = "Invalid UTF-8 (mixed/CP1252)";
+        text = new TextDecoder("utf-8", { fatal: false }).decode(bodyBytes);
+      }
+
+      if (!text.trim()) {
+        issues.push({
+          gate: "structure",
+          severity: "ERROR",
+          rule: "EMPTY_FILE",
+          line: 1,
+          column: "(file)",
+          value: "",
+          message: "CSV file is empty or contains only whitespace",
+          hint: "Export at least a header row and one product row."
+        });
+        return finalizeReport(filename, bytes.length, encodingLabel, 0, 0, 0, issues, performance.now() - t0);
+      }
+
+      const parsed = parseCsvWithLines(text);
+      if (parsed.parseError) {
+        issues.push({
+          gate: "encoding",
+          severity: "ERROR",
+          rule: "CSV_PARSE_ERROR",
+          line: parsed.parseError.line,
+          column: "(row)",
+          value: "",
+          message: "Malformed CSV record: " + parsed.parseError.message,
+          hint: 'Escape internal double quotes as "" and wrap multiline HTML fields in quotes.'
+        });
+      }
+
+      if (parsed.records.length === 0) {
+        return finalizeReport(filename, bytes.length, encodingLabel, 0, 0, 0, issues, performance.now() - t0);
+      }
+
+      const headerRec = parsed.records[0];
+      const headers = headerRec.cells;
+      const expectedCols = headers.length;
+
+      headers.forEach((hVal, hIdx) => {
+        const ctrl = findControlChars(hVal);
+        if (ctrl.length > 0) {
+          issues.push({
+            gate: "encoding",
+            severity: "ERROR",
+            rule: "CONTROL_CHAR_HEADER",
+            line: headerRec.startLine,
+            column: hVal.trim() || ("col_" + (hIdx + 1)),
+            value: truncate(hVal),
+            message: "Header contains invisible/control character(s): " + ctrl.join(", "),
+            hint: "Clean header names to plain ASCII without zero-width or control characters."
+          });
+        }
+      });
+
+      const { resolved: colMap, fuzzyHits } = resolveColumns(headers);
+
+      REQUIRED_COLUMNS.forEach((req) => {
+        const idx = colMap[req];
+        if (idx === null || idx === undefined) {
+          issues.push({
+            gate: "structure",
+            severity: "ERROR",
+            rule: "MISSING_REQUIRED_COLUMN",
+            line: headerRec.startLine,
+            column: req,
+            value: "",
+            message: "Missing required Shopify column '" + req + "'",
+            hint: "Add exact header '" + req + "' (case-sensitive in Shopify Admin CSV)."
+          });
+        } else if (req in fuzzyHits) {
+          const actual = fuzzyHits[req];
+          issues.push({
+            gate: "structure",
+            severity: "ERROR",
+            rule: "HEADER_CASING_OR_SPACE",
+            line: headerRec.startLine,
+            column: req,
+            value: JSON.stringify(actual),
+            message: "Header " + JSON.stringify(actual) + " does not exactly match required '" + req + "'",
+            hint: "Rename column header cleanly to '" + req + "'."
+          });
+        } else if (headers[idx] !== req) {
+          issues.push({
+            gate: "structure",
+            severity: "WARN",
+            rule: "MATRIXIFY_ALIAS_HEADER",
+            line: headerRec.startLine,
+            column: req,
+            value: headers[idx],
+            message: "Using Matrixify alias '" + headers[idx] + "' instead of native Shopify header '" + req + "'",
+            hint: "OK for Matrixify; rename to '" + req + "' if importing via native Shopify Admin."
+          });
+        }
+      });
+
+      function cell(row, colName) {
+        const idx = colMap[colName];
+        if (idx === null || idx === undefined || idx >= row.length) return "";
+        return row[idx];
+      }
+
+      let dataRowCount = 0;
+      const uniqueHandles = new Set();
+      const uniqueSkus = new Set();
+      const closedHandles = Object.create(null);
+      let currentHandle = null;
+      let currentHandleLastLine = 0;
+      const seenHandlesFirstRow = Object.create(null);
+      const skuFirstLine = Object.create(null);
+      const skuLowerFirst = Object.create(null);
+      const handleFormatWarned = new Set();
+
+      for (let r = 1; r < parsed.records.length; r++) {
+        const rec = parsed.records[r];
+        const row = rec.cells;
+        const startLine = rec.startLine;
+
+        if (!row.length || row.every((c) => c.trim() === "")) {
+          issues.push({
+            gate: "encoding",
+            severity: "WARN",
+            rule: "BLANK_ROW",
+            line: startLine,
+            column: "(row)",
+            value: "",
+            message: "Blank/whitespace-only row inside CSV",
+            hint: "Remove empty rows; some importers stop parsing or throw Handle errors on blank lines."
+          });
+          continue;
+        }
+
+        dataRowCount++;
+
+        if (row.length !== expectedCols) {
+          issues.push({
+            gate: "encoding",
+            severity: "ERROR",
+            rule: "COLUMN_COUNT_MISMATCH",
+            line: startLine,
+            column: "(row)",
+            value: row.length + " cols (expected " + expectedCols + ")",
+            message: "Row has " + row.length + " columns, but header has " + expectedCols + " (unquoted comma or broken line break)",
+            hint: "Inspect this line for unescaped commas or broken quotes in Title / Body (HTML)."
+          });
+        }
+
+        // Gate 1 cell checks
+        row.forEach((cellVal, cIdx) => {
+          if (!cellVal) return;
+          const colLabel = cIdx < headers.length ? (headers[cIdx].trim() || ("col_" + (cIdx + 1))) : ("col_" + (cIdx + 1));
+
+          const ctrl = findControlChars(cellVal);
+          if (ctrl.length > 0) {
+            issues.push({
+              gate: "encoding",
+              severity: "ERROR",
+              rule: "INVISIBLE_CONTROL_CHAR",
+              line: startLine,
+              column: colLabel,
+              value: truncate(cellVal),
+              message: "Invisible or control character(s) detected: " + ctrl.join(", "),
+              hint: "Strip zero-width spaces and C0/C1 control characters before import."
+            });
+          }
+
+          if (cellVal.includes("\ufffd") && !badUtf8Lines.has(startLine)) {
+            issues.push({
+              gate: "encoding",
+              severity: "ERROR",
+              rule: "REPLACEMENT_CHAR",
+              line: startLine,
+              column: colLabel,
+              value: truncate(cellVal),
+              message: "Contains Unicode replacement character U+FFFD (previously corrupted text)",
+              hint: "Restore original characters from source ERP/supplier sheet."
+            });
+          }
+
+          const mojibakeMatch = cellVal.match(MOJIBAKE_RE);
+          if (mojibakeMatch) {
+            issues.push({
+              gate: "encoding",
+              severity: "ERROR",
+              rule: "MOJIBAKE_TEXT",
+              line: startLine,
+              column: colLabel,
+              value: truncate(cellVal),
+              message: "Suspected encoding mojibake sequence '" + mojibakeMatch[0] + "' (UTF-8 misread as Latin-1/CP1252)",
+              hint: "Fix double-encoded text (e.g. 'Ã©' -> 'é', 'â€™' -> '’') before publishing live."
+            });
+          }
+        });
+
+        ["Handle", "Variant SKU", "Variant Price", "Variant Compare At Price"].forEach((strictCol) => {
+          const rawVal = cell(row, strictCol);
+          if (rawVal.includes("\u00a0")) {
+            issues.push({
+              gate: "encoding",
+              severity: "ERROR",
+              rule: "NBSP_IN_KEY_FIELD",
+              line: startLine,
+              column: strictCol,
+              value: truncate(rawVal),
+              message: "Non-breaking space (U+00A0) inside '" + strictCol + "' silently breaks SKU matching or numeric parsing",
+              hint: "Replace U+00A0 with regular space or strip whitespace."
+            });
+          }
+        });
+
+        // Gate 2 structure
+        const rawHandle = cell(row, "Handle");
+        const handle = rawHandle.trim();
+        const title = cell(row, "Title").trim();
+        const command = cell(row, "Command").trim().toUpperCase();
+
+        if (!handle) {
+          issues.push({
+            gate: "structure",
+            severity: "ERROR",
+            rule: "MISSING_HANDLE",
+            line: startLine,
+            column: "Handle",
+            value: "",
+            message: "Row is missing a Handle (Shopify requires Handle on every product/variant/image row)",
+            hint: "Populate Handle to attach this row to its parent product."
+          });
+        } else {
+          uniqueHandles.add(handle);
+          if (handle !== rawHandle) {
+            issues.push({
+              gate: "structure",
+              severity: "WARN",
+              rule: "HANDLE_WHITESPACE",
+              line: startLine,
+              column: "Handle",
+              value: JSON.stringify(rawHandle),
+              message: "Handle has leading or trailing whitespace",
+              hint: "Trim spaces from Handle so variant rows group reliably."
+            });
+          }
+
+          if (!handleFormatWarned.has(handle) && !HANDLE_VALID_RE.test(handle)) {
+            handleFormatWarned.add(handle);
+            issues.push({
+              gate: "structure",
+              severity: "WARN",
+              rule: "HANDLE_NON_SLUG",
+              line: startLine,
+              column: "Handle",
+              value: truncate(handle),
+              message: "Handle contains uppercase letters, spaces, or non-slug characters",
+              hint: "Use lowercase ASCII letters, digits, and hyphens (Shopify auto-rewrites handles otherwise)."
+            });
+          }
+
+          if (currentHandle === null) {
+            currentHandle = handle;
+            currentHandleLastLine = startLine;
+          } else if (handle !== currentHandle) {
+            closedHandles[currentHandle] = currentHandleLastLine;
+            if (handle in closedHandles) {
+              issues.push({
+                gate: "structure",
+                severity: "ERROR",
+                rule: "SPLIT_HANDLE_BLOCK",
+                line: startLine,
+                column: "Handle",
+                value: truncate(handle),
+                message: "Non-contiguous Handle '" + handle + "' reappears after block ended at line " + closedHandles[handle],
+                hint: "Sort/group all rows for the same Handle consecutively; scattered rows overwrite or drop variants."
+              });
+            }
+            currentHandle = handle;
+            currentHandleLastLine = startLine;
+          } else {
+            currentHandleLastLine = startLine;
+          }
+
+          if (!(handle in seenHandlesFirstRow)) {
+            seenHandlesFirstRow[handle] = startLine;
+            if (!title && command !== "DELETE" && command !== "UPDATE") {
+              issues.push({
+                gate: "structure",
+                severity: "ERROR",
+                rule: "MISSING_TITLE_FIRST_ROW",
+                line: startLine,
+                column: "Title",
+                value: "handle=" + handle,
+                message: "First row for Handle '" + handle + "' is missing Title",
+                hint: "Every new product's first CSV row must include Title."
+              });
+            }
+          }
+        }
+
+        // Gate 3 SKU & pricing
+        const rawSku = cell(row, "Variant SKU");
+        const sku = rawSku.trim();
+        const priceStr = cell(row, "Variant Price").trim();
+        const compareStr = cell(row, "Variant Compare At Price").trim();
+        const imgSrc = cell(row, "Image Src").trim();
+        const opt1 = cell(row, "Option1 Value").trim();
+        const opt2 = cell(row, "Option2 Value").trim();
+        const opt3 = cell(row, "Option3 Value").trim();
+
+        const isFirstProductRow = Boolean(handle && seenHandlesFirstRow[handle] === startLine);
+        const isImageOnlyRow = !isFirstProductRow && Boolean(imgSrc) && !sku && !priceStr && !compareStr && !opt1 && !opt2 && !opt3 && !title;
+
+        if (sku) {
+          uniqueSkus.add(sku);
+          if (sku !== rawSku) {
+            issues.push({
+              gate: "sku_pricing",
+              severity: "WARN",
+              rule: "SKU_WHITESPACE",
+              line: startLine,
+              column: "Variant SKU",
+              value: JSON.stringify(rawSku),
+              message: "SKU " + JSON.stringify(rawSku) + " has leading or trailing whitespace",
+              hint: "Trim SKU whitespace to avoid broken fulfillment/ERP sync."
+            });
+          }
+
+          if (sku in skuFirstLine) {
+            issues.push({
+              gate: "sku_pricing",
+              severity: "ERROR",
+              rule: "DUPLICATE_SKU",
+              line: startLine,
+              column: "Variant SKU",
+              value: truncate(sku),
+              message: "Duplicate Variant SKU '" + sku + "' (already used on line " + skuFirstLine[sku] + ")",
+              hint: "Assign a unique SKU per variant to prevent inventory collisions and 3PL sync errors."
+            });
+          } else {
+            skuFirstLine[sku] = startLine;
+            const low = sku.toLowerCase();
+            if (low in skuLowerFirst && skuLowerFirst[low].sku !== sku) {
+              issues.push({
+                gate: "sku_pricing",
+                severity: "WARN",
+                rule: "SKU_CASE_COLLISION",
+                line: startLine,
+                column: "Variant SKU",
+                value: truncate(sku),
+                message: "SKU '" + sku + "' collides case-insensitively with '" + skuLowerFirst[low].sku + "' on line " + skuLowerFirst[low].line,
+                hint: "Normalize SKU casing; many ERPs and spreadsheets treat SKUs case-insensitively."
+              });
+            } else {
+              skuLowerFirst[low] = { sku, line: startLine };
+            }
+          }
+        }
+
+        let parsedPrice = null;
+        if (!isImageOnlyRow && command !== "DELETE") {
+          if (!priceStr) {
+            if (isFirstProductRow || sku || opt1 || opt2 || opt3) {
+              issues.push({
+                gate: "sku_pricing",
+                severity: "ERROR",
+                rule: "MISSING_PRICE",
+                line: startLine,
+                column: "Variant Price",
+                value: "sku=" + (sku || "(blank)"),
+                message: "Variant row is missing Variant Price",
+                hint: "Provide a plain dot-decimal number (e.g. 29.99) for every variant row."
+              });
+            }
+          } else if (!PLAIN_NUMBER_RE.test(priceStr)) {
+            issues.push({
+              gate: "sku_pricing",
+              severity: "ERROR",
+              rule: "NON_NUMERIC_PRICE",
+              line: startLine,
+              column: "Variant Price",
+              value: truncate(priceStr),
+              message: "Invalid Variant Price '" + priceStr + "' (must be plain dot-decimal without currency symbols or commas)",
+              hint: "Strip currency symbols/commas (e.g. '$48.00' or '48,00' -> '48.00')."
+            });
+          } else {
+            parsedPrice = Number(priceStr);
+            if (parsedPrice < 0) {
+              issues.push({
+                gate: "sku_pricing",
+                severity: "ERROR",
+                rule: "NEGATIVE_PRICE",
+                line: startLine,
+                column: "Variant Price",
+                value: priceStr,
+                message: "Negative Variant Price (" + priceStr + ") is rejected by Shopify",
+                hint: "Set Variant Price to 0.00 or a positive decimal value."
+              });
+            } else if (parsedPrice === 0) {
+              issues.push({
+                gate: "sku_pricing",
+                severity: "WARN",
+                rule: "ZERO_PRICE",
+                line: startLine,
+                column: "Variant Price",
+                value: priceStr,
+                message: "Variant Price is 0 (verify intentional free item/sample)",
+                hint: "Confirm 0.00 pricing is intentional before publishing live."
+              });
+            }
+          }
+        }
+
+        if (compareStr) {
+          if (!PLAIN_NUMBER_RE.test(compareStr)) {
+            issues.push({
+              gate: "sku_pricing",
+              severity: "ERROR",
+              rule: "NON_NUMERIC_COMPARE_PRICE",
+              line: startLine,
+              column: "Variant Compare At Price",
+              value: truncate(compareStr),
+              message: "Invalid Variant Compare At Price '" + compareStr + "'",
+              hint: "Use a plain dot-decimal number higher than Variant Price, or leave blank."
+            });
+          } else {
+            const parsedCompare = Number(compareStr);
+            if (parsedCompare < 0) {
+              issues.push({
+                gate: "sku_pricing",
+                severity: "ERROR",
+                rule: "NEGATIVE_COMPARE_PRICE",
+                line: startLine,
+                column: "Variant Compare At Price",
+                value: compareStr,
+                message: "Negative Variant Compare At Price (" + compareStr + ")",
+                hint: "Leave blank or enter a positive retail/MSRP value."
+              });
+            } else if (parsedPrice !== null && parsedCompare < parsedPrice) {
+              issues.push({
+                gate: "sku_pricing",
+                severity: "ERROR",
+                rule: "COMPARE_PRICE_INVERTED",
+                line: startLine,
+                column: "Variant Compare At Price",
+                value: "compare=" + compareStr + " < price=" + priceStr,
+                message: "Compare-at-price (" + compareStr + ") is lower than Variant Price (" + priceStr + ")",
+                hint: "Compare-at-price must exceed Variant Price to display a valid sale markdown, or leave blank."
+              });
+            } else if (parsedPrice !== null && parsedCompare === parsedPrice) {
+              issues.push({
+                gate: "sku_pricing",
+                severity: "WARN",
+                rule: "COMPARE_PRICE_EQUAL",
+                line: startLine,
+                column: "Variant Compare At Price",
+                value: "compare=" + compareStr + " == price=" + priceStr,
+                message: "Compare-at-price (" + compareStr + ") equals Variant Price (" + priceStr + ")",
+                hint: "Clear Compare-at-price when item is not on sale."
+              });
+            }
+          }
+        }
+
+        // Gate 4 Media URLs & SEO limits
+        ["Image Src", "Variant Image"].forEach((imgCol) => {
+          const rawField = cell(row, imgCol);
+          if (!rawField.trim()) return;
+          const parts = rawField.includes(";") ? rawField.split(";") : [rawField];
+          parts.forEach((part) => {
+            if (!part.trim()) return;
+            const res = validateImageUrl(part);
+            if (res) {
+              issues.push({
+                gate: "media_seo",
+                severity: res.severity,
+                rule: res.rule,
+                line: startLine,
+                column: imgCol,
+                value: truncate(part.trim()),
+                message: res.detail,
+                hint: "Host images on a direct public HTTPS CDN URL (avoid Drive/Dropbox share pages and relative paths)."
+              });
+            }
+          });
+        });
+
+        const seoTitle = cell(row, "SEO Title").trim();
+        if (seoTitle && seoTitle.length > SEO_TITLE_MAX) {
+          issues.push({
+            gate: "media_seo",
+            severity: "WARN",
+            rule: "SEO_TITLE_TOO_LONG",
+            line: startLine,
+            column: "SEO Title",
+            value: seoTitle.length + " chars (max " + SEO_TITLE_MAX + ")",
+            message: "SEO Title is " + seoTitle.length + " characters (exceeds Shopify/SERP " + SEO_TITLE_MAX + "-char threshold)",
+            hint: "Trim SEO Title to <= " + SEO_TITLE_MAX + " characters to avoid search truncation."
+          });
+        }
+
+        const seoDesc = cell(row, "SEO Description").trim();
+        if (seoDesc && seoDesc.length > SEO_DESC_MAX) {
+          issues.push({
+            gate: "media_seo",
+            severity: "WARN",
+            rule: "SEO_DESC_TOO_LONG",
+            line: startLine,
+            column: "SEO Description",
+            value: seoDesc.length + " chars (max " + SEO_DESC_MAX + ")",
+            message: "SEO Description is " + seoDesc.length + " characters (exceeds " + SEO_DESC_MAX + "-char SERP threshold)",
+            hint: "Trim SEO Description to <= " + SEO_DESC_MAX + " characters."
+          });
+        }
+      }
+
+      return finalizeReport(
+        filename,
+        bytes.length,
+        encodingLabel,
+        dataRowCount,
+        uniqueHandles.size,
+        uniqueSkus.size,
+        issues,
+        performance.now() - t0
+      );
+    }
+
+    function finalizeReport(filename, sizeBytes, encodingLabel, rows, handles, skus, issues, elapsedMs) {
+      const gates = {};
+      let totalErr = 0;
+      let totalWarn = 0;
+
+      GATE_ORDER.forEach((g) => {
+        const gIssues = issues.filter((i) => i.gate === g);
+        const errs = gIssues.filter((i) => i.severity === "ERROR").length;
+        const warns = gIssues.filter((i) => i.severity === "WARN").length;
+        totalErr += errs;
+        totalWarn += warns;
+        gates[g] = {
+          status: errs > 0 ? "FAIL" : (warns > 0 ? "WARN" : "PASS"),
+          errors: errs,
+          warnings: warns
+        };
+      });
+
+      return {
+        tool: "shopify-csv-preflight-lite",
+        version: "1.0.0",
+        file: filename,
+        size_bytes: sizeBytes,
+        encoding: encodingLabel,
+        elapsed_ms: Math.max(0.1, Number(elapsedMs.toFixed(1))),
+        summary: {
+          status: totalErr > 0 ? "FAIL" : (totalWarn > 0 ? "WARN" : "PASS"),
+          data_rows: rows,
+          unique_handles: handles,
+          unique_skus: skus,
+          errors: totalErr,
+          warnings: totalWarn
+        },
+        gates,
+        issues
+      };
+    }
+
+    function formatBytes(n) {
+      if (n < 1024) return n + " B";
+      if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+      return (n / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    // Export engine for optional Node.js verification tests
+    if (typeof window !== "undefined") {
+      window.__PREFLIGHT_ENGINE__ = { analyzeBytes, SAMPLE_15SKU_LINES };
+    }
+    if (typeof module !== "undefined" && module.exports) {
+      module.exports = { analyzeBytes, SAMPLE_15SKU_LINES };
+      return;
+    }
+
+    // UI state & wiring
+    let currentReport = null;
+    let activeSeverity = "ALL";
+    let activeGate = null;
+    let searchTerm = "";
+
+    const elDropzone = document.getElementById("dropzone");
+    const elFileInput = document.getElementById("fileInput");
+    const elBtnSample = document.getElementById("btnSample");
+    const elBtnSelect = document.getElementById("btnSelect");
+    const elBtnClear = document.getElementById("btnClear");
+    const elBtnDlJson = document.getElementById("btnDlJson");
+    const elBtnDlCsv = document.getElementById("btnDlCsv");
+    const elBtnResetGate = document.getElementById("btnResetGate");
+    const elActiveGateName = document.getElementById("activeGateName");
+    const elSearchBox = document.getElementById("searchBox");
+    const elIssuesBody = document.getElementById("issuesBody");
+    const elMetaStrip = document.getElementById("metaStrip");
+
+    function renderReport(rep) {
+      currentReport = rep;
+      elBtnClear.disabled = false;
+      elBtnDlJson.disabled = false;
+      elBtnDlCsv.disabled = false;
+
+      elMetaStrip.classList.add("visible");
+      document.getElementById("metaFile").textContent = rep.file;
+      document.getElementById("metaSize").textContent = formatBytes(rep.size_bytes);
+      document.getElementById("metaEnc").textContent = rep.encoding;
+      document.getElementById("metaRows").textContent = String(rep.summary.data_rows);
+      document.getElementById("metaHandles").textContent = String(rep.summary.unique_handles);
+      document.getElementById("metaSkus").textContent = String(rep.summary.unique_skus);
+      document.getElementById("metaTime").textContent = rep.elapsed_ms + " ms";
+
+      const vEl = document.getElementById("metaVerdict");
+      vEl.textContent = rep.summary.status;
+      vEl.className = "badge badge-" + rep.summary.status;
+
+      GATE_ORDER.forEach((g) => {
+        const gd = rep.gates[g];
+        const b = document.getElementById("badge-" + g);
+        b.textContent = gd.status;
+        b.className = "badge badge-" + gd.status;
+        document.getElementById("err-" + g).textContent = String(gd.errors);
+        document.getElementById("warn-" + g).textContent = String(gd.warnings);
+      });
+
+      document.getElementById("cntAll").textContent = String(rep.issues.length);
+      document.getElementById("cntErr").textContent = String(rep.summary.errors);
+      document.getElementById("cntWarn").textContent = String(rep.summary.warnings);
+
+      renderTable();
+    }
+
+    function renderTable() {
+      if (!currentReport) {
+        elIssuesBody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><strong>No CSV loaded yet</strong>Drop a Shopify export above or click "Load 15-SKU Sample Catalog" to inspect all 4 preflight gates immediately.</div></td></tr>';
+        return;
+      }
+
+      const q = searchTerm.trim().toLowerCase();
+      const filtered = currentReport.issues.filter((item) => {
+        if (activeSeverity !== "ALL" && item.severity !== activeSeverity) return false;
+        if (activeGate && item.gate !== activeGate) return false;
+        if (q) {
+          const hay = (item.rule + " " + item.column + " " + item.value + " " + item.message + " L" + item.line).toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        const msg = currentReport.issues.length === 0
+          ? "<strong>All 4 preflight gates passed</strong>No blocking defects or warnings found in this CSV."
+          : "<strong>No matching issues</strong>Try clearing the current gate, severity, or text filter.";
+        elIssuesBody.innerHTML = '<tr><td colspan="6"><div class="empty-state">' + msg + "</div></td></tr>";
+        return;
+      }
+
+      const maxRender = 500;
+      const slice = filtered.slice(0, maxRender);
+      const rowsHtml = slice.map((item) => {
+        const loc = item.line > 0 ? ("L" + item.line) : "FILE";
+        const sevCls = item.severity === "ERROR" ? "badge-ERROR" : "badge-WARN";
+        const valHtml = item.value ? '<div class="val-tag">' + escapeHtml(item.value) + "</div>" : "";
+        return (
+          "<tr>" +
+            '<td class="col-line">' + escapeHtml(loc) + "</td>" +
+            '<td><span class="badge ' + sevCls + '">' + escapeHtml(item.severity) + "</span></td>" +
+            '<td class="col-line">' + escapeHtml(GATE_SHORT[item.gate] || item.gate) + "</td>" +
+            '<td class="col-rule">' + escapeHtml(item.rule) + "</td>" +
+            '<td class="col-target"><div>' + escapeHtml(item.column) + "</div>" + valHtml + "</td>" +
+            '<td><div class="msg-main">' + escapeHtml(item.message) + '</div><div class="msg-hint">' + escapeHtml(item.hint) + "</div></td>" +
+          "</tr>"
+        );
+      });
+
+      if (filtered.length > maxRender) {
+        rowsHtml.push(
+          '<tr><td colspan="6"><div class="empty-state">Showing first ' + maxRender + " of " + filtered.length + " matching issues. Use Download JSON or Download Issues CSV for the complete list.</div></td></tr>"
+        );
+      }
+
+      elIssuesBody.innerHTML = rowsHtml.join("");
+    }
+
+    function resetAll() {
+      currentReport = null;
+      activeSeverity = "ALL";
+      activeGate = null;
+      searchTerm = "";
+      elSearchBox.value = "";
+      elFileInput.value = "";
+      elBtnClear.disabled = true;
+      elBtnDlJson.disabled = true;
+      elBtnDlCsv.disabled = true;
+      elMetaStrip.classList.remove("visible");
+      elBtnResetGate.style.display = "none";
+
+      document.querySelectorAll(".gate-card").forEach((c) => c.classList.remove("active"));
+      document.querySelectorAll(".chip[data-sev]").forEach((c) => c.classList.toggle("active", c.dataset.sev === "ALL"));
+
+      GATE_ORDER.forEach((g) => {
+        const b = document.getElementById("badge-" + g);
+        b.textContent = "IDLE";
+        b.className = "badge";
+        document.getElementById("err-" + g).textContent = "0";
+        document.getElementById("warn-" + g).textContent = "0";
+      });
+      document.getElementById("cntAll").textContent = "0";
+      document.getElementById("cntErr").textContent = "0";
+      document.getElementById("cntWarn").textContent = "0";
+      renderTable();
+    }
+
+    function handleFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (evt) {
+        const buf = evt.target.result;
+        const bytes = new Uint8Array(buf);
+        const rep = analyzeBytes(bytes, file.name);
+        renderReport(rep);
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function loadSample() {
+      const encoder = new TextEncoder();
+      const body = encoder.encode(SAMPLE_15SKU_LINES.join("\n") + "\n");
+      const withBom = new Uint8Array(3 + body.length);
+      withBom[0] = 0xEF; withBom[1] = 0xBB; withBom[2] = 0xBF;
+      withBom.set(body, 3);
+      const rep = analyzeBytes(withBom, "sample_dirty_15sku.csv");
+      renderReport(rep);
+    }
+
+    function downloadBlob(content, mime, filename) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function csvEscape(v) {
+      const s = String(v == null ? "" : v);
+      if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+      return s;
+    }
+
+    // Event bindings
+    elBtnSample.addEventListener("click", (e) => { e.stopPropagation(); loadSample(); });
+    elBtnSelect.addEventListener("click", (e) => { e.stopPropagation(); elFileInput.click(); });
+    elBtnClear.addEventListener("click", (e) => { e.stopPropagation(); resetAll(); });
+
+    elDropzone.addEventListener("click", () => elFileInput.click());
+    elDropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); elFileInput.click(); }
+    });
+    elFileInput.addEventListener("change", () => {
+      if (elFileInput.files && elFileInput.files[0]) handleFile(elFileInput.files[0]);
+    });
+
+    ["dragenter", "dragover"].forEach((evt) => {
+      elDropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        elDropzone.classList.add("dragover");
+      });
+    });
+    ["dragleave", "drop"].forEach((evt) => {
+      elDropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        elDropzone.classList.remove("dragover");
+      });
+    });
+    elDropzone.addEventListener("drop", (e) => {
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files[0]) handleFile(files[0]);
+    });
+
+    document.querySelectorAll(".gate-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        const g = card.dataset.gate;
+        activeGate = activeGate === g ? null : g;
+        document.querySelectorAll(".gate-card").forEach((c) => c.classList.toggle("active", c.dataset.gate === activeGate));
+        if (activeGate) {
+          elActiveGateName.textContent = GATE_SHORT[activeGate];
+          elBtnResetGate.style.display = "inline-block";
+        } else {
+          elBtnResetGate.style.display = "none";
+        }
+        renderTable();
+      });
+    });
+
+    elBtnResetGate.addEventListener("click", () => {
+      activeGate = null;
+      document.querySelectorAll(".gate-card").forEach((c) => c.classList.remove("active"));
+      elBtnResetGate.style.display = "none";
+      renderTable();
+    });
+
+    document.querySelectorAll(".chip[data-sev]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        activeSeverity = chip.dataset.sev;
+        document.querySelectorAll(".chip[data-sev]").forEach((c) => c.classList.toggle("active", c === chip));
+        renderTable();
+      });
+    });
+
+    elSearchBox.addEventListener("input", () => {
+      searchTerm = elSearchBox.value;
+      renderTable();
+    });
+
+    elBtnDlJson.addEventListener("click", () => {
+      if (!currentReport) return;
+      const base = currentReport.file.replace(/\.csv$/i, "");
+      downloadBlob(JSON.stringify(currentReport, null, 2) + "\n", "application/json;charset=utf-8", base + "-preflight.json");
+    });
+
+    elBtnDlCsv.addEventListener("click", () => {
+      if (!currentReport) return;
+      const header = ["Line", "Severity", "Gate", "Rule", "Column", "Value", "Message", "Hint"];
+      const lines = [header.join(",")];
+      currentReport.issues.forEach((i) => {
+        lines.push([i.line, i.severity, i.gate, i.rule, i.column, i.value, i.message, i.hint].map(csvEscape).join(","));
+      });
+      const base = currentReport.file.replace(/\.csv$/i, "");
+      downloadBlob(lines.join("\n") + "\n", "text/csv;charset=utf-8", base + "-issues.csv");
+    });
+
+    const elBtnCopyCli = document.getElementById("btnCopyCli");
+    elBtnCopyCli.addEventListener("click", () => {
+      const txt = document.getElementById("cliSnippet").textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => {
+          elBtnCopyCli.textContent = "Copied";
+          setTimeout(() => { elBtnCopyCli.textContent = "Copy Command"; }, 1400);
+        }).catch(() => {});
+      }
+    });
+  })();
+  </script>
+</body>
+</html>

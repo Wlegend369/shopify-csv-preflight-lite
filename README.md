@@ -1,0 +1,146 @@
+# shopify-csv-preflight-lite
+
+Zero-dependency preflight validator for Shopify Product CSV and Matrixify exports. Runs locally as a single-file Python 3 CLI or directly in the browser with zero file uploads.
+
+**Live zero-upload browser checker:** [https://wlegend369.github.io/shopify-csv-preflight-lite/](https://wlegend369.github.io/shopify-csv-preflight-lite/)
+
+---
+
+## Why this exists
+
+Shopify Admin's built-in CSV importer and Matrixify imports fail in frustrating, often silent ways when supplier spreadsheets pass through Excel:
+
+- **Silent image drops:** Google Drive `/file/d/.../view` share pages, Dropbox `?dl=0` pages, relative paths (`/images/mug.jpg`), or URLs containing raw spaces don't always abort the import — Shopify simply skips fetching the image and publishes products with blank galleries.
+- **Broken variant grouping:** If someone sorts a sheet in Excel by SKU or Vendor instead of `Handle`, rows for the same product get split across non-contiguous lines. Shopify overwrites earlier variants or throws vague handle collision errors mid-import.
+- **Invisible Excel byte traps:** Saving as "CSV UTF-8" in Excel prepends a UTF-8 BOM (`EF BB BF`) that turns `Handle` into `\ufeffHandle` in strict parsers; copying from PDFs or ERPs injects zero-width spaces (`U+200B`) or non-breaking spaces (`U+00A0`) into SKUs, breaking 3PL/WMS matching later; saving as Windows-1252 corrupts accents into mojibake (`CafÃ©`).
+- **Pricing mistakes going live:** Currency symbols (`$68.00`), European decimal commas (`29,50`), duplicate SKUs, or inverted `Variant Compare At Price` values (`49.00 < 58.00`) either reject the batch or render broken markdown badges on the storefront.
+
+`shopify-csv-preflight-lite` catches these four failure modes in milliseconds before you touch a live store.
+
+---
+
+## What the 4 gates check
+
+| Gate | Scope | Rules checked |
+| :--- | :--- | :--- |
+| **Gate 1 · Encoding & Control Chars** | Raw bytes + CSV records | UTF-8 BOM (`EF BB BF`), UTF-16 BOM, invalid UTF-8 / CP1252 lines, double-encoded mojibake (`Ã©`, `â€™`, `Â®`), `U+FFFD` replacement chars, zero-width / C0 control chars, `U+00A0` NBSP in Handle/SKU/Price, blank lines, ragged column counts |
+| **Gate 2 · Structure & Handle Blocks** | Headers + row grouping | Missing required columns (`Handle`, `Title`, `Variant SKU`, `Variant Price`), whitespace/casing header mismatches, Matrixify alias detection (`SKU`, `Price`), non-contiguous split `Handle` blocks, missing `Handle`, missing `Title` on first product row, non-slug handles |
+| **Gate 3 · SKU & Pricing Integrity** | Variant identity & numbers | Exact duplicate `Variant SKU`, case-insensitive SKU collisions, SKU whitespace, missing price on variant rows (ignoring valid image-only rows), currency/comma/non-numeric prices, negative or zero prices, `Variant Compare At Price` inverted (`< Price`) or equal (`== Price`) |
+| **Gate 4 · Media URLs & SEO Limits** | `Image Src` / `Variant Image` / SEO | Relative & local file paths, bad URL schemes/hosts, Google Drive & Dropbox non-direct share links, raw spaces in URLs, Matrixify semicolon-delimited image lists, insecure `http://` warnings, `SEO Title` > 70 chars, `SEO Description` > 160 chars |
+
+---
+
+## Quick start (CLI)
+
+Requires Python 3.8+ (standard library only — no `pip install`, no virtualenv required).
+
+```bash
+git clone https://github.com/Wlegend369/shopify-csv-preflight-lite.git
+cd shopify-csv-preflight-lite
+
+# Run against the bundled 15-SKU sample catalog
+python3 -X utf8 -B preflight.py sample_dirty_15sku.csv
+
+# Machine-readable JSON output for CI pipelines
+python3 -X utf8 -B preflight.py products.csv --json > report.json
+
+# Fail on warnings as well as errors (exit code 1)
+python3 -X utf8 -B preflight.py products.csv --strict
+```
+
+### Exit codes
+
+- `0` — All 4 gates passed (or warnings only, unless `--strict` is set)
+- `1` — One or more blocking `ERROR` findings (or `WARN` under `--strict`)
+- `2` — File not found or invalid CLI arguments
+
+---
+
+## Real CLI output (`sample_dirty_15sku.csv`)
+
+```text
+shopify-csv-preflight-lite v1.0.0
+--------------------------------------------------------------------
+File     : sample_dirty_15sku.csv (3,647 bytes · UTF-8 with BOM)
+Catalog  : 16 rows · 9 handles · 14 unique SKUs
+Verdict  : [FAIL]  11 error(s), 6 warning(s)
+
+4-Gate Summary
+  [FAIL]  Gate 1 · Encoding & Control Chars       err=3   warn=1
+  [FAIL]  Gate 2 · Structure & Handle Blocks      err=2   warn=1
+  [FAIL]  Gate 3 · SKU & Pricing Integrity        err=3   warn=1
+  [FAIL]  Gate 4 · Media URLs & SEO Limits        err=3   warn=3
+
+Diagnostics (17 of 17 shown)
+  ERR  L1    (file)                   UTF8_BOM [EF BB BF]
+       UTF-8 BOM (EF BB BF) detected at byte 0; Excel CSV UTF-8 BOM breaks header matching in strict parsers
+  ERR  L5    Title                    MOJIBAKE_TEXT [Stovetop Gooseneck Kettle (CafÃ© Edition)]
+       Suspected encoding mojibake sequence 'Ã©' (UTF-8 misread as Latin-1/CP1252)
+  ERR  L5    Variant Price            NON_NUMERIC_PRICE [$68.00]
+       Invalid Variant Price '$68.00' (must be plain dot-decimal without currency symbols or commas)
+  ERR  L5    Image Src                IMAGE_URL_NOT_ABSOLUTE [/images/kettle-900.jpg]
+       Local or relative path instead of a public HTTPS URL (Shopify silently skips non-public paths)
+  WARN L5    SEO Title                SEO_TITLE_TOO_LONG [80 chars (max 70)]
+       SEO Title is 80 characters (exceeds Shopify/SERP 70-char threshold)
+  WARN L5    SEO Description          SEO_DESC_TOO_LONG [168 chars (max 160)]
+       SEO Description is 168 characters (exceeds 160-char SERP threshold)
+  ERR  L6    Variant Compare At Price COMPARE_PRICE_INVERTED [compare=49.00 < price=58.00]
+       Compare-at-price (49.00) is lower than Variant Price (58.00)
+  ERR  L6    Image Src                IMAGE_URL_NON_DIRECT [https://drive.google.com/file/d/1xK9pLmNqR2vW/view?usp=sharing]
+       Google Drive preview link (not a direct image file)
+  WARN L8    Variant Compare At Price COMPARE_PRICE_EQUAL [compare=24.00 == price=24.00]
+       Compare-at-price (24.00) equals Variant Price (24.00)
+  WARN L8    Image Src                IMAGE_URL_INSECURE_HTTP [http://cdn.kansogoods.com/server-360.jpg]
+       Uses http:// instead of https:// (may fail fetch or trigger mixed-content warnings)
+  WARN L9    (row)                    BLANK_ROW
+       Blank/whitespace-only row inside CSV
+  WARN L10   Handle                   HANDLE_NON_SLUG [Walnut Tamper Base]
+       Handle contains uppercase letters, spaces, or non-slug characters
+  ERR  L11   Variant SKU              INVISIBLE_CONTROL_CHAR [KG-SCL-BLK​]
+       Invisible or control character(s) detected: U+200B ZERO WIDTH SPACE
+  ERR  L15   Handle                   SPLIT_HANDLE_BLOCK [ceramic-pour-over-dripper]
+       Non-contiguous Handle 'ceramic-pour-over-dripper' reappears after block ended at line 4
+  ERR  L15   Variant SKU              DUPLICATE_SKU [KG-DRIP-BLK]
+       Duplicate Variant SKU 'KG-DRIP-BLK' (already used on line 2)
+  ERR  L15   Image Src                IMAGE_URL_WHITESPACE [https://cdn.kansogoods.com/dripper slate.jpg]
+       URL contains unencoded whitespace (Shopify rejects or truncates URLs with raw spaces)
+  ERR  L16   Title                    MISSING_TITLE_FIRST_ROW [handle=microfiber-barista-towel]
+       First row for Handle 'microfiber-barista-towel' is missing Title
+```
+
+---
+
+## Browser tool (zero upload)
+
+Prefer not to touch a terminal, or want to share a quick check with an operations teammate?
+
+Open **[https://wlegend369.github.io/shopify-csv-preflight-lite/](https://wlegend369.github.io/shopify-csv-preflight-lite/)** — click **Load 15-SKU Sample Catalog** to test it in one click, or drop your own Shopify/Matrixify CSV.
+
+- Single static HTML file (`docs/index.html`) with zero external scripts, fonts, or analytics.
+- Parses raw file bytes via `FileReader` / `ArrayBuffer` locally in browser memory.
+- Filter diagnostics by gate or severity and export JSON or CSV issue lists.
+
+---
+
+## Running tests
+
+```bash
+python3 -X utf8 -B test_preflight.py
+```
+
+Covers 15 edge cases including multiline HTML cells, valid image-only rows, UTF-8 BOM, raw CP1252 smart quotes, mojibake, invisible control characters, blank/ragged rows, split handle blocks, duplicate/case-colliding SKUs, inverted compare-at prices, non-direct Drive/Dropbox URLs, SEO thresholds, Matrixify column aliases, UTF-16 input, and CLI exit codes.
+
+---
+
+## Need automated fixes or large-catalog cleanup?
+
+`shopify-csv-preflight-lite` is intentionally read-only diagnostics under MIT. If you need deterministic auto-repair scripts for recurring supplier feeds or hands-off cleanup for large catalogs:
+
+- **Full 6-Gate Auto-Fix Toolkit ($79):** [https://payhip.com/b/8REx7](https://payhip.com/b/8REx7) — local scripts that automatically re-encode, repair handle grouping, normalize pricing/SKUs, validate image HTTP status, and output import-ready Shopify/Matrixify CSVs.
+- **Managed Async Catalog Cleanup:** [https://catalogcleanse.com](https://catalogcleanse.com) — asynchronous cleanup for 5,000+ SKU migrations and messy multi-supplier catalogs.
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
