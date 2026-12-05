@@ -1,8 +1,21 @@
 # shopify-csv-preflight-lite
 
-Zero-dependency preflight validator for Shopify Product CSV and Matrixify exports. Runs locally as a single-file Python 3 CLI or directly in the browser with zero file uploads.
+Zero-dependency MIT preflight validator for Shopify Product CSV and Matrixify exports. Runs 100% locally in your browser (zero file uploads, no signup) or as a single-file Python 3 CLI.
 
-**Live zero-upload browser checker:** [https://wlegend369.github.io/shopify-csv-preflight-lite/](https://wlegend369.github.io/shopify-csv-preflight-lite/)
+- **Try in browser (zero upload, 1-click 15-SKU dirty sample):** [https://catalogcleanse.com/#preflight](https://catalogcleanse.com/#preflight?utm_source=github&utm_medium=readme&utm_campaign=show_hn) *(static GitHub Pages mirror: [docs/index.html](https://wlegend369.github.io/shopify-csv-preflight-lite/))*
+- **One-line local CLI test:**
+  ```bash
+  git clone https://github.com/Wlegend369/shopify-csv-preflight-lite.git && cd shopify-csv-preflight-lite && python3 -X utf8 -B preflight.py sample_dirty_15sku.csv
+  ```
+
+### Two-Layer Catalog Protection
+
+| Layer | Scope & Timing | Tool | What It Catches & Does | Link |
+| :--- | :--- | :--- | :--- | :--- |
+| **Layer 1 · Pre-import** | Before you upload a CSV (human / staging step) | **This repo (Free MIT · Browser & CLI)** | Flags `$0`/non-numeric prices, inverted `compare_at_price`, empty/duplicate SKUs, split handles, BOM/mojibake, and broken Drive/Dropbox image URLs locally with zero uploads | [Run in browser](https://catalogcleanse.com/#preflight?utm_source=github&utm_medium=readme&utm_campaign=show_hn) |
+| **Layer 2 · Post-import (3 AM ERP Sync)** | 24/7 on live store `products/update` webhooks | **CatalogCleanse Auto-Shield (Hosted)** | **3.05s** webhook kill-switch pulls `$0` / sudden price drops to `DRAFT`, clears inverted `compareAtPrice` to `null`, prevents echo ping-pong via a **60s Loop Guard**, uses `read_products`/`write_products` only, and routes via a **dedicated static IPv4 `/32`** for Shopify's 2027-01-01 IP Allowlist cutoff (48h read-only dry-run first) | [Auto-Shield specs](https://catalogcleanse.com/shield?utm_source=github&utm_medium=readme&utm_campaign=auto_shield) |
+
+> **Want the server-side webhook logic in plain Node first?** Read the **49-line zero-dependency reference snippet** in [`examples/webhook-zero-price-guard-snippet.mjs`](examples/webhook-zero-price-guard-snippet.mjs) (raw-body HMAC-SHA256 verification + `price <= 0` / `compare_at_price < price` detection) and the [Shopify Custom App IP Allowlist 2026 / 2027-01-01 Static IPv4 Guide](https://catalogcleanse.com/guides/shopify-custom-app-ip-allowlist-2026-static-ipv4).
 
 ---
 
@@ -114,10 +127,10 @@ Diagnostics (17 of 17 shown)
 
 Prefer not to touch a terminal, or want to share a quick check with an operations teammate?
 
-Open **[https://wlegend369.github.io/shopify-csv-preflight-lite/](https://wlegend369.github.io/shopify-csv-preflight-lite/)** — click **Load 15-SKU Sample Catalog** to test it in one click, or drop your own Shopify/Matrixify CSV.
+Open **[https://catalogcleanse.com/#preflight](https://catalogcleanse.com/#preflight?utm_source=github&utm_medium=readme&utm_campaign=show_hn)** (or the standalone GitHub Pages mirror at [https://wlegend369.github.io/shopify-csv-preflight-lite/](https://wlegend369.github.io/shopify-csv-preflight-lite/)) — click **Load 15-SKU Sample Catalog** to test it in one click, or drop your own Shopify/Matrixify CSV.
 
-- Single static HTML file (`docs/index.html`) with zero external scripts, fonts, or analytics.
-- Parses raw file bytes via `FileReader` / `ArrayBuffer` locally in browser memory.
+- Parses raw file bytes via `FileReader` / `ArrayBuffer` locally in browser memory — no CSV data leaves your machine.
+- Standalone mirror (`docs/index.html`) ships as a single static HTML file with zero external scripts, fonts, or analytics.
 - Filter diagnostics by gate or severity and export JSON or CSV issue lists.
 
 ---
@@ -132,22 +145,13 @@ Covers 15 edge cases including multiline HTML cells, valid image-only rows, UTF-
 
 ---
 
-## 24/7 Server-Side Protection (After Import)
+## 24/7 Server-Side Webhook Guard (Reference Snippet & IP Allowlist)
 
-This open-source tool protects the CSV **before** you import it. It cannot see what happens after go-live, when an ERP sync, a pricing app, or a teammate's bulk edit silently writes `$0` or an inverted compare-at price into a live product at 2 a.m.
+A pre-import CSV validator cannot stop a scheduled 3 AM ERP sync, Matrixify job, or third-party app from overwriting a live product to `$0.00` or pushing `compareAtPrice = "0.00"` directly through Shopify's Admin API.
 
-| | `shopify-csv-preflight-lite` (this repo, MIT) | `CatalogCleanse Auto-Shield` (hosted) |
-| :--- | :--- | :--- |
-| **When it runs** | Before import, on a file you choose | 24/7, on live store data |
-| **Input** | Product CSV / Matrixify export | Shopify `products/update` webhooks |
-| **Catches** | Bad encoding, split handles, duplicate SKUs, `price <= 0`, inverted compare-at in the file | `$0` prices and `compare_at_price < price` written by any source after import |
-| **Action** | Reports findings | Auto-drafts the offending product in about 3.05 s, with a loop guard so it does not fight your ERP |
-| **Network** | None (local / in-browser) | Dedicated static IPv4 that works with Shopify's 2026-11-20 custom app IP allowlist |
-| **Trial** | Free | 48h read-only dry-run first |
-
-- Hosted option: [CatalogCleanse Auto-Shield](https://catalogcleanse.com/shield?utm_source=github&utm_medium=oss&utm_campaign=auto_shield)
-- Background on the allowlist change: [Shopify custom app IP allowlist 2026 and static IPv4](https://catalogcleanse.com/guides/shopify-custom-app-ip-allowlist-2026-static-ipv4)
-- Want to see the core idea first? [`examples/webhook-zero-price-guard-snippet.mjs`](examples/webhook-zero-price-guard-snippet.mjs) is a zero-dependency Node example that verifies the Shopify HMAC and flags `price <= 0` and `compare_at_price < price`.
+- **49-line zero-dependency Node 18+ reference:** [`examples/webhook-zero-price-guard-snippet.mjs`](examples/webhook-zero-price-guard-snippet.mjs) — verifies `X-Shopify-Hmac-Sha256` against the raw request body with `timingSafeEqual`, flags `price <= 0` and `compare_at_price < price`, and notes the production pieces required to avoid webhook ping-pong (60s Loop Guard) and egress IP rejections.
+- **2027-01-01 IP Allowlist cutoff guide:** [Shopify Custom App IP Allowlist 2026 & Static IPv4 `/32` Migration](https://catalogcleanse.com/guides/shopify-custom-app-ip-allowlist-2026-static-ipv4) — why serverless dynamic egress IPs start returning `403` once Shopify's 2026-11-20 rule covers existing installs on January 1, 2027.
+- **Hosted Layer 2 option:** [CatalogCleanse Auto-Shield](https://catalogcleanse.com/shield?utm_source=github&utm_medium=readme&utm_campaign=auto_shield) — runs the 3.05s auto-draft kill-switch, 60s Loop Guard, least-privilege scopes (`read_products`, `write_products`), and dedicated static IPv4 `/32` with a 48h read-only dry-run before turning on live blocking.
 
 ---
 
