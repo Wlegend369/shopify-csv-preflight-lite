@@ -648,7 +648,16 @@
       background: var(--surface-subtle);
     }
 
-    footer.foot {
+    .shield-strip {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
+      margin: 14px 0 0; padding: 12px 16px;
+      background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px;
+      font-size: 13px; line-height: 1.5; color: var(--ink-secondary);
+    }
+    .shield-strip strong { color: var(--ink); }
+    .shield-strip a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+    .shield-strip a:hover { color: var(--pass-fg); }
+  footer.foot {
       margin-top: 22px;
       font-size: 12px;
       color: var(--ink-muted);
@@ -841,6 +850,11 @@ python -X utf8 -B preflight.py products.csv --json &gt; preflight-report.json</p
         <a class="util-link" href="https://payhip.com/b/8REx7" target="_blank" rel="noopener">Multi-Store Complete Kit ($79) →</a>
         <a class="util-link" href="https://catalogcleanse.com" target="_blank" rel="noopener">Managed Cleanup →</a>
       </div>
+    </aside>
+
+    <aside class="shield-strip" aria-label="Tier 3 server-side protection">
+      <span><strong>This checker guards the CSV before import.</strong> For prices that turn into $0 or inverted compare-at after go-live (ERP, apps, staff edits), the hosted <strong>CatalogCleanse Auto-Shield</strong> auto-drafts offenders in ~3s via webhook, with a static IPv4 for Shopify's 2026-11-20 IP allowlist and a 48h dry-run.</span>
+      <a href="https://catalogcleanse.com/shield?utm_source=github_pages&amp;utm_medium=oss&amp;utm_campaign=auto_shield" target="_blank" rel="noopener">Tier 3 · Auto-Shield →</a>
     </aside>
 
     <footer class="foot">
